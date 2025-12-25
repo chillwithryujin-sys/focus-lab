@@ -1,0 +1,228 @@
+import { useState, useEffect } from "react";
+
+const TEXT = {
+  mn: {
+    title: "FOCUS LAB",
+    start: "Эхлэх",
+    pause: "Зогсоох",
+    know: "Мэднэ",
+    dont: "Дахин",
+  },
+};
+
+const MOTIVATION = [
+  { kr: "오늘의 작은 노력이 내일의 나를 만든다", mn: "Өнөөдрийн жижиг хичээл зүтгэл маргаашийн чамайг бүтээнэ" },
+  { kr: "천천히 가도 멈추지만 마라", mn: "Удаан явж болно, зогсож л болохгүй" },
+  { kr: "집중한 시간은 절대 배신하지 않는다", mn: "Төвлөрсөн цаг хугацаа хэзээ ч урвахгүй" },
+];
+
+const MOODS = [
+  { id: "great", icon: "😄" },
+  { id: "good", icon: "🙂" },
+  { id: "okay", icon: "😐" },
+  { id: "tired", icon: "😵" },
+  { id: "bad", icon: "😞" },
+];
+
+const BASE_WORDS = [
+  { kr: "공부하다", mn: "суралцах", en: "study" },
+  { kr: "목표", mn: "зорилго", en: "goal" },
+  { kr: "시간", mn: "цаг", en: "time" },
+  { kr: "집중", mn: "төвлөрөл", en: "focus" },
+];
+
+export default function StudyDashboard() {
+  const [page, setPage] = useState("home");
+  const [dark, setDark] = useState(true);
+  const [mood, setMood] = useState(() => localStorage.getItem("mood") || "");
+  const [quote] = useState(() => MOTIVATION[Math.floor(Math.random() * MOTIVATION.length)]);
+  const [reward, setReward] = useState(0);
+
+  const WORK = 25 * 60;
+  const BREAK = 5 * 60;
+  const [time, setTime] = useState(WORK);
+  const [mode, setMode] = useState("work");
+  const [running, setRunning] = useState(false);
+
+  const [focus, setFocus] = useState(() => Number(localStorage.getItem("focus") || 0));
+  const [level, setLevel] = useState(() => Math.floor(focus / 100) + 1);
+  const [streak, setStreak] = useState(() => Number(localStorage.getItem("streak") || 0));
+  const [lastDay, setLastDay] = useState(() => localStorage.getItem("lastDay") || "");
+
+  useEffect(() => {
+    localStorage.setItem("focus", focus);
+    setLevel(Math.floor(focus / 100) + 1);
+  }, [focus]);
+
+  useEffect(() => {
+    if (!running) return;
+    if (time === 0) {
+      if (mode === "work") {
+        setMode("break");
+        setTime(BREAK);
+        setFocus((f) => f + 10);
+        setReward(10);
+        const today = new Date().toDateString();
+        if (lastDay !== today) {
+          setStreak((s) => s + 1);
+          setLastDay(today);
+          localStorage.setItem("streak", streak + 1);
+          localStorage.setItem("lastDay", today);
+        }
+      } else {
+        setMode("work");
+        setTime(WORK);
+      }
+      return;
+    }
+    const i = setInterval(() => setTime((t) => t - 1), 1000);
+    return () => clearInterval(i);
+  }, [running, time, mode]);
+
+  useEffect(() => {
+    if (reward > 0) {
+      const t = setTimeout(() => setReward(0), 1200);
+      return () => clearTimeout(t);
+    }
+  }, [reward]);
+
+  const [todos, setTodos] = useState([]);
+  const [task, setTask] = useState("");
+
+  const addTodo = () => {
+    if (!task.trim()) return;
+    setTodos((t) => [...t, { text: task, done: false }]);
+    setTask("");
+  };
+
+  const toggleDone = (i) =>
+    setTodos((t) =>
+      t.map((x, idx) => (idx === i && !x.done ? (setFocus((f) => f + 5), setReward(5), { ...x, done: true }) : x))
+    );
+
+  const [words, setWords] = useState(() =>
+    BASE_WORDS.map((w) => ({ ...w, interval: 1, due: Date.now() }))
+  );
+
+  const markWord = (i, know) => {
+    setWords((w) =>
+      w.map((x, idx) => {
+        if (idx !== i) return x;
+        const next = know ? x.interval * 2 : 1;
+        return { ...x, interval: next, due: Date.now() + next * 86400000 };
+      })
+    );
+    setFocus((f) => f + (know ? 3 : 1));
+    setReward(know ? 3 : 1);
+  };
+
+  const todayWords = words.filter((w) => w.due <= Date.now());
+
+  const selectMood = (m) => {
+    setMood(m);
+    localStorage.setItem("mood", m);
+  };
+
+  return (
+    <div className={`${dark ? "bg-slate-950 text-white" : "bg-white text-black"} min-h-screen transition-colors duration-700`}>
+      {reward > 0 && (
+        <div className="fixed top-6 inset-x-0 flex justify-center pointer-events-none">
+          <div className="px-4 py-2 rounded-full bg-indigo-600 text-white text-sm animate-bounce">+{reward}pt</div>
+        </div>
+      )}
+
+      <div className="max-w-md mx-auto p-4 space-y-6 transition-all duration-500">
+        <header className="flex justify-between items-center">
+          <h1 className="text-3xl font-black tracking-tight bg-gradient-to-r from-indigo-400 to-pink-400 bg-clip-text text-transparent">{TEXT.mn.title}</h1>
+          <div className="text-xs opacity-80 transition-all">Lv.{level} · {focus}pt · 🔥{streak}</div>
+        </header>
+
+        <nav className="flex gap-2 overflow-x-auto">
+          {[
+            ["home", "Home"],
+            ["pomodoro", "Pomodoro"],
+            ["tasks", "Tasks"],
+            ["flash", "Flashcards"],
+          ].map(([k, v]) => (
+            <button
+              key={k}
+              onClick={() => setPage(k)}
+              className={`px-4 py-1 rounded-full text-sm transition-all duration-300 ${page === k ? "bg-indigo-600 scale-105" : "bg-white/10 opacity-70"}`}
+            >
+              {v}
+            </button>
+          ))}
+        </nav>
+
+        <div key={page} className="animate-fade-in">
+          {page === "home" && (
+            <div className="space-y-5">
+              <div className="p-4 rounded-2xl bg-white/10 transition-all">
+                <div className="text-sm opacity-70 italic">{quote.kr}</div>
+                <div className="text-xs mt-1 opacity-50">{quote.mn}</div>
+              </div>
+
+              <div className="flex justify-between">
+                {MOODS.map((m) => (
+                  <button
+                    key={m.id}
+                    onClick={() => selectMood(m.id)}
+                    className={`text-2xl transition-all duration-300 ${mood === m.id ? "scale-125 drop-shadow" : "opacity-60 hover:scale-110"}`}
+                  >
+                    {m.icon}
+                  </button>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="p-4 rounded-xl bg-white/10 transition-all hover:scale-[1.02]">Today Focus<br /><b>{focus}</b></div>
+                <div className="p-4 rounded-xl bg-white/10 transition-all hover:scale-[1.02]">Due Words<br /><b>{todayWords.length}</b></div>
+              </div>
+            </div>
+          )}
+
+          {page === "pomodoro" && (
+            <div className="text-center space-y-4">
+              <div className="text-5xl font-bold transition-all">{Math.floor(time / 60)}:{String(time % 60).padStart(2, "0")}</div>
+              <button
+                onClick={() => setRunning((r) => !r)}
+                className="px-8 py-3 rounded-2xl bg-indigo-600 text-lg font-semibold transition-all active:scale-95"
+              >
+                {running ? TEXT.mn.pause : TEXT.mn.start}
+              </button>
+            </div>
+          )}
+
+          {page === "tasks" && (
+            <div className="space-y-2">
+              <input value={task} onChange={(e) => setTask(e.target.value)} placeholder="New task" className="w-full px-3 py-2 rounded-xl bg-white/10 transition-all focus:scale-[1.01]" />
+              <button onClick={addTodo} className="w-full bg-indigo-600 py-2 rounded-xl transition-all active:scale-95">Add</button>
+              {todos.map((t, i) => (
+                <div key={i} onClick={() => toggleDone(i)} className={`p-2 rounded-lg bg-white/5 transition-all ${t.done ? "line-through opacity-50" : "hover:scale-[1.01]"}`}>
+                  {t.text}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {page === "flash" && (
+            <div className="space-y-4">
+              {todayWords.map((w, i) => (
+                <div key={i} className="p-4 rounded-2xl bg-white/10 transition-all hover:scale-[1.01]">
+                  <div className="text-xl font-bold">{w.kr}</div>
+                  <div className="opacity-70">{w.mn} · {w.en}</div>
+                  <div className="flex gap-3 mt-4">
+                    <button onClick={() => markWord(i, true)} className="flex-1 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-green-600 font-semibold transition-all active:scale-95">{TEXT.mn.know}</button>
+                    <button onClick={() => markWord(i, false)} className="flex-1 py-2 rounded-xl bg-gradient-to-r from-rose-500 to-red-600 font-semibold transition-all active:scale-95">{TEXT.mn.dont}</button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+        
+        <button onClick={() => setDark((d) => !d)} className="text-xs opacity-50 transition-all active:scale-95">Toggle Theme</button>
+      </div>
+    </div>
+  );
+}
